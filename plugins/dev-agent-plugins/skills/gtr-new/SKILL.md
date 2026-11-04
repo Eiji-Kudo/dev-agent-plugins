@@ -21,7 +21,7 @@ allowed-tools: Bash(git gtr:*), Bash(gh issue:*), Bash(gh pr:*), Bash(gh api:*),
   - フェーズ2: 実装
   - フェーズ3: PR作成
   - フェーズ4: refine（loop-critics-fix）
-  - フェーズ5: 自動テスト追加（pr-test）
+  - フェーズ5: 自動テスト追加（pr-test）→ ローカルCIで動作確認 → 過剰テストの間引き
   - フェーズ6: CI チェック
   - フェーズ7: PR description更新（必要ならローカルQA・スクリーンショット掲載）
   - フェーズ8: Ready for Review
@@ -361,7 +361,27 @@ claude -p --model opus --output-format json "Return only OK."
 - 実装したテストは pr-test の手順に従ってコミット・push する
 - 設計md（`temp-docs/test-design-pr-{PR番号}.md`）と報告md（`temp-docs/test-implementation-report-pr-{PR番号}.md`）の生成・更新も pr-test の手順に従う
 - pr-testが最終報告した設計md・報告mdの実pathをexact listの`TEST_ARTIFACT_PATHS`として記録する
-- 新規発見が0件、未実装テスト項目が0件になった時点でフェーズ完了とする（最大10イテレーションで打ち切り）
+- 新規発見が0件、未実装テスト項目が0件になった時点で5.1へ進む（最大10イテレーションで打ち切り）
+
+### 5.1. ローカルCIで動作確認
+
+pr-testのループ終了後、間引きの前に`../ci/SKILL.md`をReadし、その手順でlint・type check・テストをlocalで一度通す。追加したテストが実際に動き、実装の挙動を正しく捉えていることをこの時点で確認する。失敗したら修正して再実行し、全件パスしてから5.2へ進む。修正があればcommit・pushする。
+
+### 5.2. 過剰テストの間引き
+
+pr-testは網羅を優先するため、PRに入れるには過剰なテストが混ざる。5.1で動作を確認した後、PR差分で追加・変更したテストを1件ずつ見直し、レビュアーと将来の保守者にとって価値の低いものを削除する。
+
+間引く対象:
+
+- 定数の件数・中身を数えるだけ、または実装をそのまま写しただけの変更検知テスト
+- 型・lint・フレームワーク・既存テストで既に担保されている内容の再確認
+- 呼び出し元からは到達しない入力（null・未使用の形式等）や、防御分岐だけを検証するケース
+- 同じ分岐を別データで繰り返すだけの重複ケース
+- 上記の削除で不要になったテスト専用のCI step・script・fixture・helper
+
+残す対象は、issue・PRの受け入れ条件、回帰しやすい境界、過去の不具合、レビューで求められた検証とする。迷ったものは残し、理由を報告mdへ書く。実装側の防御分岐が不要に見えても、この工程では実装を変更しない。
+
+削除後は該当テストを再実行してパスを確認し、commit・pushする。pr-testの報告mdに「間引いたテスト」と理由を追記し、`TEST_ARTIFACT_PATHS`との整合を保つ。間引く対象が無ければ、その旨を報告mdに残してフェーズ6へ進む。
 
 ## フェーズ6: CI チェック
 
@@ -895,6 +915,7 @@ background Agentが開始通知だけ返した、full checkpointを返さない�
 - **refine**: 起動元セッション自身による1巡目のイテレーション数・修正件数・新規発見件数（0件であること）。`cross-tool review skipped: toggle off` と明記
 - **new findings**: 0件
 - **pr-test**: N回のイテレーション、X件のテストを追加（`TEST_ARTIFACT_PATHS`の実path）
+- **テスト間引き**: 5.1のローカルCI結果、間引いたテストY件と主な理由 / 対象なし
 - **CI**: all passed
 - **PR解説md**: <`EXPLANATION_PATH`の実path。artifact-excluded repositoryでは最終diffから除外済みと明記>
 - **critics 要約**: <`CRITICS_PATHS`の全実path>を要約済み / スキップ（理由）。artifact-excluded repositoryでは最終diffから除外済みと明記
