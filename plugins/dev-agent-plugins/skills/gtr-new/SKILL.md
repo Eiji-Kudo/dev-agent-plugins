@@ -537,10 +537,10 @@ fallback triggerを認めるのは次をすべて満たす場合だけ:
 `codex`はCODEX_HOME別に複数アカウントを持ちうるため、**1 profileのusage limitだけで`unavailable`と判定しない**。
 
 - profile候補は`ls -d "$HOME/.codex" "$HOME/.codex-"*`で毎回discoverし、`auth.json`を持つものだけを残す。profile名をこのドキュメントへhardcodeしない
-- rotation順は`~/.codex`（default）を先頭、以降はdirectory名の昇順とする。ユーザーがprofileを明示した場合はそれを先頭へ置く
+- rotation順は、候補にある明示指定profile、ユーザーの共通設定で優先されるprofile、`~/.codex`（default）、残りをdirectory名の昇順とする。同じprofileは重複させない。特定profile限定の指定があればそのprofileだけを使い、候補に無ければ理由を報告して停止する
 - 決めた順序を`profile_order`へ保存し、各試行を`profile_attempts`へappend-onlyで記録する
-- defaultは`CODEX_HOME`を設定せずに実行し、それ以外は`CODEX_HOME="$HOME/.codex-<profile>"`を前置する。shell関数`codex <profile>`ではなく`command codex`を使い、関数定義の有無に依存しない
-- あるprofileが`usage_limit`なら次のprofileで同じiterationをやり直す。`reviewed`になった時点でrotationを止める
+- defaultも含めて各試行で対象profileの`CODEX_HOME`を明示し、起動元からの継承を避ける。shell関数`codex <profile>`ではなく`command codex`を使い、関数定義の有無に依存しない
+- あるprofileが`usage_limit`（週次の上限を含む）または`auth_missing`（認証切れを含む）なら次のprofileで同じiterationをやり直す。認証切れのprofileや、リセット待ちと分かっているprofileは同じ実行内で繰り返し試さない。`reviewed`になった時点でrotationを止める
 
 #### modelの互換性
 
@@ -552,7 +552,7 @@ fallback triggerを認めるのは次をすべて満たす場合だけ:
 
 ```bash
 # default profile
-command codex review --base "$BASE_REMOTE/$REQUEST_BASE_REF"
+CODEX_HOME="$HOME/.codex" command codex review --base "$BASE_REMOTE/$REQUEST_BASE_REF"
 # 名前付きprofile（modelを補正する場合）
 CODEX_HOME="$HOME/.codex-<profile>" command codex review \
   -c model="<models_cache.jsonから選んだslug>" \
